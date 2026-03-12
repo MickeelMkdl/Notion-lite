@@ -1,0 +1,229 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>My Personal Notion</title>
+
+<!-- PWA Manifest -->
+<link rel="manifest" href="manifest.json">
+<meta name="theme-color" content="#1f2937">
+
+<style>
+  @import url('https://fonts.googleapis.com/css2?family=Inter:wght@400;600;700&display=swap');
+  body { font-family: 'Inter', sans-serif; margin:0; background:#f2f4f7; color:#333; }
+  header { background:#1f2937; color:white; padding:1rem 2rem; display:flex; justify-content:space-between; align-items:center;}
+  header button { background:#3b82f6; border:none; color:white; padding:0.5rem 1rem; border-radius:6px; cursor:pointer; font-weight:600;}
+  #pagesList { display:flex; overflow-x:auto; padding:0.5rem 1rem; gap:0.5rem; background:#e5e7eb;}
+  #pagesList button { background:#f3f4f6; border:1px solid #d1d5db; padding:0.4rem 0.8rem; border-radius:6px; cursor:pointer; white-space:nowrap;}
+  #pagesList button.active { background:#3b82f6; color:white; font-weight:600;}
+  #contentArea { padding:1rem 2rem; }
+  .note { background:white; border-radius:10px; padding:1rem; margin-bottom:1rem; box-shadow:0 4px 8px rgba(0,0,0,0.05); display:flex; flex-direction:column;}
+  .note textarea { border:none; resize:none; outline:none; font-size:1rem; margin-bottom:0.5rem;}
+  .note img { max-width:100%; border-radius:6px; margin-top:0.5rem;}
+  .note button { background:#ef4444; color:white; border:none; padding:0.4rem 0.8rem; border-radius:6px; cursor:pointer; align-self:flex-end;}
+  #controls { margin-bottom:1rem; display:flex; gap:0.5rem; flex-wrap:wrap;}
+  #controls button { background:#3b82f6; color:white; border:none; padding:0.5rem 1rem; border-radius:6px; cursor:pointer;}
+</style>
+</head>
+<body>
+
+<header>
+  My Personal Notion
+  <button id="addPageBtn">Add Page</button>
+</header>
+
+<div id="pagesList"></div>
+
+<div id="contentArea">
+  <div id="controls">
+    <button id="addNoteBtn">Add Note</button>
+    <button id="addImageBtn">Add Image</button>
+    <button id="renamePageBtn">Rename Page</button>
+    <button id="deletePageBtn">Delete Page</button>
+    <button id="exportBtn">Backup</button>
+    <input type="file" id="importFile" style="display:none;">
+    <button id="importBtn">Restore</button>
+  </div>
+  <div id="notesContainer"></div>
+</div>
+
+<script>
+// ====== Data ======
+let pages = JSON.parse(localStorage.getItem('pages') || '[]');
+let currentPageIndex = 0;
+
+// ====== Elements ======
+const pagesList = document.getElementById('pagesList');
+const notesContainer = document.getElementById('notesContainer');
+const addPageBtn = document.getElementById('addPageBtn');
+const addNoteBtn = document.getElementById('addNoteBtn');
+const addImageBtn = document.getElementById('addImageBtn');
+const renamePageBtn = document.getElementById('renamePageBtn');
+const deletePageBtn = document.getElementById('deletePageBtn');
+const exportBtn = document.getElementById('exportBtn');
+const importBtn = document.getElementById('importBtn');
+const importFile = document.getElementById('importFile');
+
+// ====== Save ======
+function savePages() {
+  localStorage.setItem('pages', JSON.stringify(pages));
+}
+
+// ====== Render Pages ======
+function renderPages() {
+  pagesList.innerHTML = '';
+  pages.forEach((page, idx) => {
+    const btn = document.createElement('button');
+    btn.textContent = page.title || `Page ${idx+1}`;
+    btn.className = idx === currentPageIndex ? 'active' : '';
+    btn.addEventListener('click', () => {
+      currentPageIndex = idx;
+      renderPages();
+      renderNotes();
+    });
+    pagesList.appendChild(btn);
+  });
+}
+
+// ====== Add Page ======
+addPageBtn.addEventListener('click', () => {
+  pages.push({title: `Page ${pages.length+1}`, notes: []});
+  currentPageIndex = pages.length-1;
+  savePages();
+  renderPages();
+  renderNotes();
+});
+
+// ====== Rename Page ======
+renamePageBtn.addEventListener('click', () => {
+  if(!pages[currentPageIndex]) return;
+  const newTitle = prompt("Enter new page name:", pages[currentPageIndex].title);
+  if(newTitle && newTitle.trim() !== "") {
+    pages[currentPageIndex].title = newTitle.trim();
+    savePages();
+    renderPages();
+  }
+});
+
+// ====== Delete Page ======
+deletePageBtn.addEventListener('click', () => {
+  if(!pages[currentPageIndex]) return;
+  if(confirm(`Are you sure you want to delete "${pages[currentPageIndex].title}"?`)){
+    pages.splice(currentPageIndex,1);
+    if(currentPageIndex > 0) currentPageIndex--;
+    savePages();
+    renderPages();
+    renderNotes();
+  }
+});
+
+// ====== Notes ======
+function renderNotes() {
+  notesContainer.innerHTML = '';
+  if(!pages[currentPageIndex]) return;
+  pages[currentPageIndex].notes.forEach((note, idx) => {
+    const div = document.createElement('div');
+    div.className = 'note';
+
+    if(note.type === 'text') {
+      const textarea = document.createElement('textarea');
+      textarea.value = note.content;
+      textarea.addEventListener('input', e => {
+        note.content = e.target.value;
+        savePages();
+      });
+      div.appendChild(textarea);
+    } else if(note.type === 'image') {
+      const img = document.createElement('img');
+      img.src = note.content;
+      div.appendChild(img);
+    }
+
+    const deleteBtn = document.createElement('button');
+    deleteBtn.textContent = 'Delete';
+    deleteBtn.addEventListener('click', () => {
+      pages[currentPageIndex].notes.splice(idx,1);
+      savePages();
+      renderNotes();
+    });
+    div.appendChild(deleteBtn);
+
+    notesContainer.appendChild(div);
+  });
+}
+
+// ====== Add Note ======
+addNoteBtn.addEventListener('click', () => {
+  if(!pages[currentPageIndex]) return;
+  pages[currentPageIndex].notes.push({type:'text', content:''});
+  savePages();
+  renderNotes();
+});
+
+// ====== Add Image ======
+addImageBtn.addEventListener('click', () => {
+  if(!pages[currentPageIndex]) return;
+  const input = document.createElement('input');
+  input.type = 'file';
+  input.accept = 'image/*';
+  input.onchange = e => {
+    const file = e.target.files[0];
+    const reader = new FileReader();
+    reader.onload = function(ev){
+      pages[currentPageIndex].notes.push({type:'image', content:ev.target.result});
+      savePages();
+      renderNotes();
+    }
+    reader.readAsDataURL(file);
+  }
+  input.click();
+});
+
+// ====== Backup ======
+function downloadBackup() {
+  const dataStr = "data:text/json;charset=utf-8," + encodeURIComponent(JSON.stringify(pages));
+  const dlAnchor = document.createElement('a');
+  dlAnchor.setAttribute("href", dataStr);
+  dlAnchor.setAttribute("download", "notion_backup.json");
+  dlAnchor.click();
+}
+
+exportBtn.addEventListener('click', downloadBackup);
+window.addEventListener('beforeunload', downloadBackup);
+
+// ====== Restore ======
+importBtn.addEventListener('click', ()=> importFile.click());
+importFile.addEventListener('change', e => {
+  const file = e.target.files[0];
+  const reader = new FileReader();
+  reader.onload = function(ev){
+    try{
+      pages = JSON.parse(ev.target.result);
+      savePages();
+      renderPages();
+      renderNotes();
+      alert("Data restored successfully!");
+    }catch(err){
+      alert("Invalid backup file.");
+    }
+  }
+  reader.readAsText(file);
+});
+
+// ====== Initialize ======
+if(pages.length === 0) {
+  pages.push({title:'Page 1', notes:[]});
+}
+renderPages();
+renderNotes();
+
+// ====== Register Service Worker (PWA) ======
+if ('serviceWorker' in navigator) {
+  navigator.serviceWorker.register('sw.js')
+  .then(() => console.log("Service Worker registered"))
+  .catch(err => console.log("Service Worker failed:", err));
+}
+</script>
+</body>
+</html>
